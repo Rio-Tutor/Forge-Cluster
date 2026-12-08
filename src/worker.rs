@@ -60,7 +60,8 @@ pub async fn run_worker(
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
         loop {
             interval.tick().await;
-            if let Err(error) = network::send_heartbeat(&heartbeat_master, &heartbeat_worker).await {
+            let current_hardware = crate::hardware::detect_hardware();
+            if let Err(error) = network::send_heartbeat(&heartbeat_master, &heartbeat_worker, current_hardware).await {
                 eprintln!("Heartbeat failed; attempting to reconnect: {error}");
                 loop {
                     tokio::time::sleep(std::time::Duration::from_secs(3)).await;
