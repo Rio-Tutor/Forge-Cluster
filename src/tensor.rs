@@ -29,21 +29,10 @@ impl Tensor {
         Self::new(shape, vec![0.0; count])
     }
 
-    pub fn shape(&self) -> &[usize] {
-        &self.shape
-    }
-
-    pub fn data(&self) -> &[f32] {
-        &self.data
-    }
-
-    pub fn rank(&self) -> usize {
-        self.shape.len()
-    }
-
-    pub fn element_count(&self) -> usize {
-        self.data.len()
-    }
+    pub fn shape(&self) -> &[usize] { &self.shape }
+    pub fn data(&self) -> &[f32] { &self.data }
+    pub fn rank(&self) -> usize { self.shape.len() }
+    pub fn element_count(&self) -> usize { self.data.len() }
 
     /// Element-wise addition. Broadcasting is deliberately not implicit.
     pub fn add(&self, other: &Self) -> Result<Self, String> {
@@ -60,9 +49,11 @@ impl Tensor {
         Self::new(self.shape.clone(), data)
     }
 
-    /// Rectified Linear Unit activation: max(0, x).
+    /// Rectified Linear Unit activation: max(0, x), preserving NaN values.
     pub fn relu(&self) -> Self {
-        let data = self.data.iter().map(|value| value.max(0.0)).collect();
+        let data = self.data.iter().map(|value| {
+            if value.is_nan() { *value } else { value.max(0.0) }
+        }).collect();
         Self { shape: self.shape.clone(), data }
     }
 
@@ -96,7 +87,9 @@ impl Tensor {
             ));
         }
 
-        let mut output = vec![0.0_f32; rows * columns];
+        // Validate the output size before allocating its backing storage.
+        let output_count = element_count(&[rows, columns])?;
+        let mut output = vec![0.0_f32; output_count];
         for row in 0..rows {
             for column in 0..columns {
                 let mut sum = 0.0_f32;
@@ -172,5 +165,11 @@ mod tests {
         assert!((sigmoid.data()[0] - 0.11920292).abs() < 0.00001);
         assert!((sigmoid.data()[1] - 0.5).abs() < 0.00001);
         assert!((sigmoid.data()[2] - 0.8807971).abs() < 0.00001);
+    }
+
+    #[test]
+    fn relu_preserves_nan() {
+        let input = Tensor::new(vec![1], vec![f32::NAN]).unwrap();
+        assert!(input.relu().data()[0].is_nan());
     }
 }
