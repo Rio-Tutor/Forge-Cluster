@@ -9,6 +9,7 @@ mod worker;
 mod hardware;
 mod gpu;
 mod tensor;
+mod api;
 
 use std::env;
 use std::error::Error;
