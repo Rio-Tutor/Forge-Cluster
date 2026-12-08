@@ -18,7 +18,7 @@ This API currently has no authentication or TLS. Do not expose it to the public 
 
 - `GET /api/health`: API health and registered worker count.
 - `GET /api/workers`: registered worker records.
-- `GET /api/metrics`: master hardware and latest registered worker hardware reports.
+- `GET /api/metrics`: master hardware and latest registered worker hardware reports, including CPU utilization where `/proc/stat` is available. CPU utilization is sampled over a short interval when each node reports its heartbeat.
 - `GET /api/tasks`: task records retained by the current master process.
 - `POST /api/tasks`: submit a compute task.
 - `GET /api/tasks/{task_id}`: retrieve one task's state and result.
