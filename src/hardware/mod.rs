@@ -21,6 +21,8 @@ pub struct HardwareInfo {
     pub android_version: Option<String>,
     pub architecture: String,
     pub logical_cores: usize,
+    #[serde(default)]
+    pub cpu_usage_percent: Option<f32>,
     pub cpu_clusters: Vec<CpuCluster>,
     pub total_ram_mb: Option<u64>,
     pub available_ram_mb: Option<u64>,
@@ -51,6 +53,7 @@ pub fn detect_hardware() -> HardwareInfo {
             logical_cores: std::thread::available_parallelism()
                 .map(|count| count.get())
                 .unwrap_or(1),
+            cpu_usage_percent: detect_cpu_usage_percent(),
             cpu_clusters: Vec::new(),
             total_ram_mb: None,
             available_ram_mb: None,
@@ -58,4 +61,28 @@ pub fn detect_hardware() -> HardwareInfo {
             gpu_vulkan: None,
         }
     }
+}
+
+/// Estimate aggregate CPU utilization from two /proc/stat samples.
+/// Returns None when the kernel does not expose the counters.
+pub fn detect_cpu_usage_percent() -> Option<f32> {
+    fn sample() -> Option<(u64, u64)> {
+        let contents = std::fs::read_to_string("/proc/stat").ok()?;
+        let line = contents.lines().find(|line| line.starts_with("cpu "))?;
+        let values: Vec<u64> = line.split_whitespace().skip(1)
+            .map(str::parse::<u64>).collect::<Result<_, _>>().ok()?;
+        if values.len() < 4 { return None; }
+        let idle = values[3].saturating_add(*values.get(4).unwrap_or(&0));
+        let total = values.iter().copied().fold(0_u64, u64::saturating_add);
+        Some((total, idle))
+    }
+
+    let (total_before, idle_before) = sample()?;
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let (total_after, idle_after) = sample()?;
+    let total_delta = total_after.saturating_sub(total_before);
+    let idle_delta = idle_after.saturating_sub(idle_before);
+    if total_delta == 0 { return None; }
+    let busy = total_delta.saturating_sub(idle_delta);
+    Some((busy as f64 / total_delta as f64 * 100.0) as f32)
 }
