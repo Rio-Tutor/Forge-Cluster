@@ -143,13 +143,34 @@ async fn handle_http(
                     (worker.benchmark_score.max(1) as u128)
                         * (worker.hardware.logical_cores.max(1) as u128)
                 ));
-                let address = worker_list[0].task_address.clone();
                 let task_store = Arc::clone(&tasks);
                 tokio::spawn(async move {
-                    let outcome = network::send_task(&address, task).await;
-                    let state = match outcome {
-                        Ok(result) => TaskState::Completed { result },
-                        Err(error) => TaskState::Failed { error: error.to_string() },
+                    let mut last_error = "No worker accepted the task".to_string();
+                    let mut completed = None;
+                    for worker in worker_list {
+                        let address = worker.task_address;
+                        let attempt = tokio::time::timeout(
+                            std::time::Duration::from_secs(20),
+                            network::send_task(&address, task.clone()),
+                        ).await;
+                        match attempt {
+                            Ok(Ok(result)) => {
+                                completed = Some(result);
+                                break;
+                            }
+                            Ok(Err(error)) => {
+                                last_error = format!("{address}: {error}");
+                                eprintln!("API task {task_id} failed on {address}: {error}; trying another worker");
+                            }
+                            Err(_) => {
+                                last_error = format!("{address}: task timed out after 20 seconds");
+                                eprintln!("API task {task_id} timed out on {address}; trying another worker");
+                            }
+                        }
+                    }
+                    let state = match completed {
+                        Some(result) => TaskState::Completed { result },
+                        None => TaskState::Failed { error: last_error },
                     };
                     task_store.lock().await.insert(task_id, ApiTask { task_id, state });
                 });
