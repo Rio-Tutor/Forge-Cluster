@@ -8,6 +8,7 @@ mod scheduler;
 mod worker;
 mod hardware;
 mod gpu;
+mod tensor;
 
 use std::env;
 use std::error::Error;
@@ -47,6 +48,26 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             gpu::run_compute_smoke_test()?;
         }
 
+        Some("tensor-demo") => {
+            let left = tensor::Tensor::new(
+                vec![2, 3],
+                vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            )?;
+            let right = tensor::Tensor::new(
+                vec![3, 2],
+                vec![7.0, 8.0, 9.0, 10.0, 11.0, 12.0],
+            )?;
+            let product = left.matmul(&right)?;
+            let activated = product.relu();
+
+            println!("FORGE TENSOR ENGINE DEMO");
+            println!("Matrix A shape: {:?}", left.shape());
+            println!("Matrix B shape: {:?}", right.shape());
+            println!("A × B shape:   {:?}", product.shape());
+            println!("A × B values:  {:?}", product.data());
+            println!("After ReLU:    {:?}", activated.data());
+        }
+
         Some("master") => {
             let registration_bind = arguments
                 .get(2)
@@ -64,6 +85,8 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             println!("    Detect available Vulkan GPU adapters.");
             println!("  forge gpu-test");
             println!("    Run and verify a small Vulkan compute shader.");
+            println!("  forge tensor-demo");
+            println!("    Run a small CPU tensor and matrix multiplication demo.");
             println!("  forge master [registration-bind-ip:port]");
             println!("    Master commands: list | sum-squares <limit> <chunk-size> | quit");
             println!("  forge worker [bind-ip:port] [master-ip:port advertised-worker-ip:port]");
