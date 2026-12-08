@@ -140,6 +140,12 @@ pub async fn run_master(
     };
 
     let registry = Arc::new(Mutex::new(DeviceRegistry::new()));
+    let api_registry = Arc::clone(&registry);
+    tokio::spawn(async move {
+        if let Err(error) = crate::api::run_api_server("0.0.0.0:7880", api_registry).await {
+            eprintln!("FORGE HTTP API stopped: {error}");
+        }
+    });
     let master_worker_id = master_registration.worker_id.clone();
     {
         let mut workers = registry.lock().await;
