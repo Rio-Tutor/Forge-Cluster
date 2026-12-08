@@ -24,8 +24,19 @@ impl DeviceRegistry {
     }
 
     pub fn heartbeat(&mut self, worker_id: &str) -> bool {
+        self.heartbeat_with_hardware(worker_id, None)
+    }
+
+    pub fn heartbeat_with_hardware(
+        &mut self,
+        worker_id: &str,
+        hardware: Option<crate::hardware::HardwareInfo>,
+    ) -> bool {
         if let Some(worker) = self.workers.get_mut(worker_id) {
             worker.last_seen = Instant::now();
+            if let Some(hardware) = hardware {
+                worker.registration.hardware = hardware;
+            }
             true
         } else {
             false
