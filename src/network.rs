@@ -141,8 +141,10 @@ pub async fn run_master(
 
     let registry = Arc::new(Mutex::new(DeviceRegistry::new()));
     let api_registry = Arc::clone(&registry);
+    let api_bind = std::env::var("FORGE_API_BIND")
+        .unwrap_or_else(|_| "127.0.0.1:7880".to_string());
     tokio::spawn(async move {
-        if let Err(error) = crate::api::run_api_server("0.0.0.0:7880", api_registry).await {
+        if let Err(error) = crate::api::run_api_server(&api_bind, api_registry).await {
             eprintln!("FORGE HTTP API stopped: {error}");
         }
     });
