@@ -1,0 +1,221 @@
+//! Small HTTP/JSON control API for the FORGE master.
+//! This intentionally uses Tokio only, avoiding an additional web-framework dependency.
+
+use std::{collections::HashMap, error::Error, sync::Arc};
+
+use serde::{Deserialize, Serialize};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+    sync::Mutex,
+};
+
+use crate::{
+    hardware,
+    network,
+    protocol::{TaskRequest, TaskResponse},
+    registry::DeviceRegistry,
+};
+
+const MAX_BODY_BYTES: usize = 64 * 1024;
+
+type SharedRegistry = Arc<Mutex<DeviceRegistry>>;
+type SharedTasks = Arc<Mutex<HashMap<u64, ApiTask>>>;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+enum TaskState {
+    Pending,
+    Completed { result: TaskResponse },
+    Failed { error: String },
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct ApiTask {
+    task_id: u64,
+    state: TaskState,
+}
+
+#[derive(Debug, Serialize)]
+struct HealthResponse {
+    status: &'static str,
+    registered_workers: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct MetricsResponse {
+    sampled_at_unix_ms: u128,
+    master_hardware: hardware::HardwareInfo,
+    registered_workers: Vec<crate::protocol::WorkerRegistration>,
+}
+
+#[derive(Debug, Deserialize)]
+struct HttpRequest {
+    method: String,
+    path: String,
+    body: Vec<u8>,
+}
+
+pub async fn run_api_server(
+    bind_address: &str,
+    registry: SharedRegistry,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let listener = TcpListener::bind(bind_address).await?;
+    let tasks: SharedTasks = Arc::new(Mutex::new(HashMap::new()));
+    println!("FORGE HTTP API listening at: http://{bind_address}");
+    println!("API routes: GET /api/health, GET /api/workers, GET /api/metrics");
+    println!("           POST /api/tasks, GET /api/tasks/<task_id>");
+
+    loop {
+        let (stream, peer) = listener.accept().await?;
+        let registry = Arc::clone(&registry);
+        let tasks = Arc::clone(&tasks);
+        tokio::spawn(async move {
+            if let Err(error) = handle_http(stream, registry, tasks).await {
+                eprintln!("HTTP API request from {peer} failed: {error}");
+            }
+        });
+    }
+}
+
+async fn handle_http(
+    mut stream: TcpStream,
+    registry: SharedRegistry,
+    tasks: SharedTasks,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let request = read_http_request(&mut stream).await?;
+    let (status, payload) = match (request.method.as_str(), request.path.as_str()) {
+        ("GET", "/api/health") => {
+            let count = registry.lock().await.count();
+            (200, serde_json::to_vec(&HealthResponse {
+                status: "ok", registered_workers: count,
+            })?)
+        }
+        ("GET", "/api/workers") => {
+            let workers = registry.lock().await.get_all();
+            (200, serde_json::to_vec(&workers)?)
+        }
+        ("GET", "/api/metrics") => {
+            let workers = registry.lock().await.get_all();
+            let response = MetricsResponse {
+                sampled_at_unix_ms: std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)?.as_millis(),
+                master_hardware: hardware::detect_hardware(),
+                registered_workers: workers,
+            };
+            (200, serde_json::to_vec(&response)?)
+        }
+        ("POST", "/api/tasks") => {
+            let task: TaskRequest = match serde_json::from_slice(&request.body) {
+                Ok(task) => task,
+                Err(error) => return write_json(&mut stream, 400, &serde_json::json!({"error": error.to_string()})).await,
+            };
+            let task_id = task.task_id;
+            {
+                let mut store = tasks.lock().await;
+                if store.contains_key(&task_id) {
+                    return write_json(&mut stream, 409, &serde_json::json!({"error": "task_id already exists"})).await;
+                }
+                store.insert(task_id, ApiTask { task_id, state: TaskState::Pending });
+            }
+
+            let worker_list = registry.lock().await.get_all();
+            if worker_list.is_empty() {
+                tasks.lock().await.insert(task_id, ApiTask {
+                    task_id, state: TaskState::Failed { error: "No workers are registered".into() },
+                });
+            } else {
+                let mut worker_list = worker_list;
+                worker_list.sort_by_key(|worker| std::cmp::Reverse(
+                    (worker.benchmark_score.max(1) as u128)
+                        * (worker.hardware.logical_cores.max(1) as u128)
+                ));
+                let address = worker_list[0].task_address.clone();
+                let task_store = Arc::clone(&tasks);
+                tokio::spawn(async move {
+                    let outcome = network::send_task(&address, task).await;
+                    let state = match outcome {
+                        Ok(result) => TaskState::Completed { result },
+                        Err(error) => TaskState::Failed { error: error.to_string() },
+                    };
+                    task_store.lock().await.insert(task_id, ApiTask { task_id, state });
+                });
+            }
+            return write_json(&mut stream, 202, &serde_json::json!({
+                "task_id": task_id,
+                "status": "accepted",
+                "result_url": format!("/api/tasks/{task_id}"),
+            })).await;
+        }
+        ("GET", path) if path.starts_with("/api/tasks/") => {
+            let id_text = &path["/api/tasks/".len()..];
+            match id_text.parse::<u64>() {
+                Ok(task_id) => match tasks.lock().await.get(&task_id).cloned() {
+                    Some(task) => (200, serde_json::to_vec(&task)?),
+                    None => (404, serde_json::to_vec(&serde_json::json!({"error": "task not found"}))?),
+                },
+                Err(_) => (400, serde_json::to_vec(&serde_json::json!({"error": "invalid task ID"}))?),
+            }
+        }
+        _ => (404, serde_json::to_vec(&serde_json::json!({
+            "error": "route not found",
+            "routes": ["GET /api/health", "GET /api/workers", "GET /api/metrics", "POST /api/tasks", "GET /api/tasks/<task_id>"],
+        }))?),
+    };
+
+    write_raw_json(&mut stream, status, &payload).await
+}
+
+async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, Box<dyn Error + Send + Sync>> {
+    let mut header = Vec::new();
+    let mut byte = [0_u8; 1];
+    while header.len() < 16 * 1024 {
+        if stream.read_exact(&mut byte).await.is_err() { break; }
+        header.push(byte[0]);
+        if header.ends_with(b"\r\n\r\n") { break; }
+    }
+    if !header.ends_with(b"\r\n\r\n") {
+        return Err("Invalid or oversized HTTP headers".into());
+    }
+    let header_text = std::str::from_utf8(&header)?;
+    let mut lines = header_text.split("\r\n");
+    let mut request_line = lines.next().ok_or("Missing HTTP request line")?.split_whitespace();
+    let method = request_line.next().ok_or("Missing HTTP method")?.to_string();
+    let path = request_line.next().ok_or("Missing HTTP path")?.to_string();
+    let content_length = lines.filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .map(|(_, value)| value.trim().parse::<usize>())
+        .transpose()?.unwrap_or(0);
+    if content_length > MAX_BODY_BYTES { return Err("HTTP request body exceeds 64 KiB limit".into()); }
+    let mut body = vec![0_u8; content_length];
+    if content_length > 0 { stream.read_exact(&mut body).await?; }
+    Ok(HttpRequest { method, path, body })
+}
+
+async fn write_json(
+    stream: &mut TcpStream,
+    status: u16,
+    value: &serde_json::Value,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let payload = serde_json::to_vec(value)?;
+    write_raw_json(stream, status, &payload).await
+}
+
+async fn write_raw_json(
+    stream: &mut TcpStream,
+    status: u16,
+    payload: &[u8],
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let reason = match status {
+        200 => "OK", 202 => "Accepted", 400 => "Bad Request",
+        404 => "Not Found", 409 => "Conflict", _ => "Internal Server Error",
+    };
+    let header = format!(
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+        payload.len()
+    );
+    stream.write_all(header.as_bytes()).await?;
+    stream.write_all(payload).await?;
+    stream.shutdown().await?;
+    Ok(())
+}
