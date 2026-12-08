@@ -15,6 +15,7 @@ pub(super) fn detect() -> HardwareInfo {
         logical_cores: std::thread::available_parallelism()
             .map(|count| count.get())
             .unwrap_or(1),
+        cpu_usage_percent: super::detect_cpu_usage_percent(),
         cpu_clusters: detect_cpu_clusters(),
         total_ram_mb: detect_ram("MemTotal:"),
         available_ram_mb: detect_ram("MemAvailable:"),
