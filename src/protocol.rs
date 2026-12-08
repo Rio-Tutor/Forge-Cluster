@@ -24,11 +24,13 @@ pub struct WorkerRegistration {
 pub struct WorkerHeartbeat {
     pub kind: String,
     pub worker_id: String,
+    #[serde(default)]
+    pub hardware: Option<HardwareInfo>,
 }
 
 impl WorkerHeartbeat {
-    pub fn new(worker_id: impl Into<String>) -> Self {
-        Self { kind: "heartbeat".into(), worker_id: worker_id.into() }
+    pub fn new(worker_id: impl Into<String>, hardware: HardwareInfo) -> Self {
+        Self { kind: "heartbeat".into(), worker_id: worker_id.into(), hardware: Some(hardware) }
     }
 }
 
@@ -58,7 +60,7 @@ pub struct TaskError {
     pub error: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskResponse {
     pub task_id: u64,
     pub result: i64,
