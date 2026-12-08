@@ -61,9 +61,10 @@ pub async fn send_task(
 pub async fn send_heartbeat(
     master_address: &str,
     worker_id: &str,
+    hardware: hardware::HardwareInfo,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     let mut stream = TcpStream::connect(master_address).await?;
-    let heartbeat = WorkerHeartbeat::new(worker_id);
+    let heartbeat = WorkerHeartbeat::new(worker_id, hardware);
     let mut encoded = serde_json::to_vec(&heartbeat)?;
     encoded.push(b'\n');
     stream.write_all(&encoded).await?;
@@ -299,7 +300,7 @@ async fn handle_registration(
     if value.get("kind").and_then(|v| v.as_str()) == Some("heartbeat") {
         let heartbeat: WorkerHeartbeat = serde_json::from_value(value)?;
         let mut registry = registry.lock().await;
-        let known = registry.heartbeat(&heartbeat.worker_id);
+        let known = registry.heartbeat_with_hardware(&heartbeat.worker_id, heartbeat.hardware);
         drop(registry);
         let response = RegistrationResponse {
             accepted: known,
