@@ -18,6 +18,7 @@ use crate::{
 };
 
 const MAX_BODY_BYTES: usize = 64 * 1024;
+const MAX_TRACKED_TASKS: usize = 1_000;
 
 type SharedRegistry = Arc<Mutex<DeviceRegistry>>;
 type SharedTasks = Arc<Mutex<HashMap<u64, ApiTask>>>;
@@ -83,8 +84,12 @@ async fn handle_http(
     registry: SharedRegistry,
     tasks: SharedTasks,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let request = read_http_request(&mut stream).await?;
+    let request = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        read_http_request(&mut stream),
+    ).await??;
     let (status, payload) = match (request.method.as_str(), request.path.as_str()) {
+        ("OPTIONS", _) => (204, Vec::new()),
         ("GET", "/api/health") => {
             let count = registry.lock().await.count();
             (200, serde_json::to_vec(&HealthResponse {
@@ -94,6 +99,11 @@ async fn handle_http(
         ("GET", "/api/workers") => {
             let workers = registry.lock().await.get_all();
             (200, serde_json::to_vec(&workers)?)
+        }
+        ("GET", "/api/tasks") => {
+            let mut task_list: Vec<ApiTask> = tasks.lock().await.values().cloned().collect();
+            task_list.sort_by_key(|task| task.task_id);
+            (200, serde_json::to_vec(&task_list)?)
         }
         ("GET", "/api/metrics") => {
             let workers = registry.lock().await.get_all();
@@ -115,6 +125,9 @@ async fn handle_http(
                 let mut store = tasks.lock().await;
                 if store.contains_key(&task_id) {
                     return write_json(&mut stream, 409, &serde_json::json!({"error": "task_id already exists"})).await;
+                }
+                if store.len() >= MAX_TRACKED_TASKS {
+                    return write_json(&mut stream, 429, &serde_json::json!({"error": "task history is full; restart the master to clear in-memory history"})).await;
                 }
                 store.insert(task_id, ApiTask { task_id, state: TaskState::Pending });
             }
@@ -159,7 +172,7 @@ async fn handle_http(
         }
         _ => (404, serde_json::to_vec(&serde_json::json!({
             "error": "route not found",
-            "routes": ["GET /api/health", "GET /api/workers", "GET /api/metrics", "POST /api/tasks", "GET /api/tasks/<task_id>"],
+            "routes": ["GET /api/health", "GET /api/workers", "GET /api/metrics", "GET /api/tasks", "POST /api/tasks", "GET /api/tasks/<task_id>"],
         }))?),
     };
 
@@ -208,10 +221,11 @@ async fn write_raw_json(
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     let reason = match status {
         200 => "OK", 202 => "Accepted", 400 => "Bad Request",
-        404 => "Not Found", 409 => "Conflict", _ => "Internal Server Error",
+        204 => "No Content", 404 => "Not Found", 409 => "Conflict",
+        429 => "Too Many Requests", _ => "Internal Server Error",
     };
     let header = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nVary: Origin\r\n\r\n",
         payload.len()
     );
     stream.write_all(header.as_bytes()).await?;
