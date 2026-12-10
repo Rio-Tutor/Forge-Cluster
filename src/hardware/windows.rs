@@ -28,8 +28,9 @@ pub(super) fn detect() -> HardwareInfo {
         cpu_clusters: Vec::new(),
         total_ram_mb: memory_kb("TotalVisibleMemorySize"),
         available_ram_mb: memory_kb("FreePhysicalMemory"),
+        gpu_model: video,
         gpu_egl: None,
-        gpu_vulkan: video,
+        gpu_vulkan: None,
     }
 }
 
