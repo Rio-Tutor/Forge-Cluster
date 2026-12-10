@@ -17,7 +17,7 @@ pub fn print_vulkan_adapters() -> Result<(), Box<dyn Error + Send + Sync>> {
 #[cfg(not(target_os = "android"))]
 pub fn print_vulkan_adapters() -> Result<(), Box<dyn Error + Send + Sync>> {
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::VULKAN,
+        backends: wgpu::Backends::all(),
         ..Default::default()
     });
 
@@ -26,7 +26,7 @@ pub fn print_vulkan_adapters() -> Result<(), Box<dyn Error + Send + Sync>> {
     );
 
     println!("FORGE GPU DIAGNOSTICS");
-    println!("Backend requested: Vulkan");
+    println!("Backends requested: all compiled platform backends");
     println!("Adapters found: {}", adapters.len());
 
     if adapters.is_empty() {
@@ -75,7 +75,7 @@ async fn run_compute_smoke_test_async() -> Result<(), Box<dyn Error + Send + Syn
     const WORKGROUP_SIZE: u32 = 64;
 
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::VULKAN,
+        backends: wgpu::Backends::all(),
         ..Default::default()
     });
 
