@@ -53,6 +53,21 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             gpu::matmul::run_smoke_test()?;
         }
 
+        Some("tensor-gpu-demo") => {
+            let left = tensor::Tensor::new(
+                vec![2, 3],
+                vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            )?;
+            let right = tensor::Tensor::new(
+                vec![3, 2],
+                vec![7.0, 8.0, 9.0, 10.0, 11.0, 12.0],
+            )?;
+            let product = left.matmul_gpu(&right)?;
+            println!("FORGE GPU TENSOR DEMO");
+            println!("A x B shape:  {:?}", product.shape());
+            println!("A x B values: {:?}", product.data());
+        }
+
         Some("tensor-demo") => {
             let left = tensor::Tensor::new(
                 vec![2, 3],
@@ -92,6 +107,8 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             println!("    Run and verify a small Vulkan compute shader.");
             println!("  forge gpu-matmul-test");
             println!("    Run and verify f32 matrix multiplication on the Vulkan GPU.");
+            println!("  forge tensor-gpu-demo");
+            println!("    Multiply two tensors using the Vulkan GPU backend.");
             println!("  forge tensor-demo");
             println!("    Run a small CPU tensor and matrix multiplication demo.");
             println!("  forge master [registration-bind-ip:port]");
