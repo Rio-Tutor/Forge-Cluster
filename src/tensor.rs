@@ -70,6 +70,33 @@ impl Tensor {
         Self { shape: self.shape.clone(), data }
     }
 
+    /// Matrix multiplication using FORGE's Vulkan GPU backend.
+    /// The tensor API remains the same as matmul; only the execution device
+    /// changes. Android currently returns an explicit unsupported error.
+    pub fn matmul_gpu(&self, other: &Self) -> Result<Self, String> {
+        if self.rank() != 2 || other.rank() != 2 {
+            return Err("GPU matrix multiplication requires two rank-2 tensors".into());
+        }
+
+        let rows = self.shape[0];
+        let inner = self.shape[1];
+        let other_inner = other.shape[0];
+        let columns = other.shape[1];
+        if inner != other_inner {
+            return Err(format!("Matrix dimensions do not align: {:?} x {:?}", self.shape, other.shape));
+        }
+
+        let rows_u32 = u32::try_from(rows).map_err(|_| "GPU matrix row count exceeds u32".to_string())?;
+        let inner_u32 = u32::try_from(inner).map_err(|_| "GPU matrix inner dimension exceeds u32".to_string())?;
+        let columns_u32 = u32::try_from(columns).map_err(|_| "GPU matrix column count exceeds u32".to_string())?;
+
+        let output = crate::gpu::matmul::matmul_f32(
+            &self.data, &other.data, rows_u32, inner_u32, columns_u32,
+        ).map_err(|error| error.to_string())?;
+
+        Self::new(vec![rows, columns], output)
+    }
+
     /// Matrix multiplication for two rank-2 row-major tensors: [m, k] x [k, n].
     pub fn matmul(&self, other: &Self) -> Result<Self, String> {
         if self.rank() != 2 || other.rank() != 2 {
