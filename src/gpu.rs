@@ -22,7 +22,7 @@ pub fn print_vulkan_adapters() -> Result<(), Box<dyn Error + Send + Sync>> {
     });
 
     let adapters = pollster::block_on(
-        instance.enumerate_adapters(wgpu::Backends::VULKAN)
+        instance.enumerate_adapters(wgpu::Backends::all())
     );
 
     println!("FORGE GPU DIAGNOSTICS");
@@ -30,7 +30,7 @@ pub fn print_vulkan_adapters() -> Result<(), Box<dyn Error + Send + Sync>> {
     println!("Adapters found: {}", adapters.len());
 
     if adapters.is_empty() {
-        println!("No Vulkan GPU adapter was exposed to FORGE.");
+        println!("No compatible GPU adapter was exposed to FORGE.");
         println!("CPU compute remains available.");
         return Ok(());
     }
