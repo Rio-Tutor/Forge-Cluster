@@ -182,9 +182,49 @@ mod desktop {
                 ).into());
             }
 
+            let a_bytes = a_count
+                .checked_mul(std::mem::size_of::<f32>())
+                .ok_or("Matrix A buffer size overflow")? as u64;
+            let b_bytes = b_count
+                .checked_mul(std::mem::size_of::<f32>())
+                .ok_or("Matrix B buffer size overflow")? as u64;
             let output_bytes = output_count
                 .checked_mul(std::mem::size_of::<f32>())
                 .ok_or("Output buffer size overflow")? as u64;
+
+            // Reject workloads that exceed the selected adapter's limits before
+            // asking wgpu to allocate buffers or dispatch workgroups.
+            let limits = self.device.limits();
+            let max_buffer_size = limits.max_buffer_size;
+            let max_storage_size = u64::from(limits.max_storage_buffer_binding_size);
+            for (name, bytes) in [
+                ("matrix A", a_bytes),
+                ("matrix B", b_bytes),
+                ("matrix output", output_bytes),
+            ] {
+                if bytes > max_buffer_size {
+                    return Err(format!(
+                        "{name} requires {bytes} bytes, exceeding the adapter's maximum buffer size of {max_buffer_size} bytes"
+                    ).into());
+                }
+                if bytes > max_storage_size {
+                    return Err(format!(
+                        "{name} requires {bytes} bytes, exceeding the adapter's maximum storage binding size of {max_storage_size} bytes"
+                    ).into());
+                }
+            }
+            if output_bytes > max_buffer_size {
+                return Err("Matrix readback exceeds the adapter's maximum buffer size".into());
+            }
+
+            let workgroups_x = columns.div_ceil(WORKGROUP_X);
+            let workgroups_y = rows.div_ceil(WORKGROUP_Y);
+            let max_workgroups = limits.max_compute_workgroups_per_dimension;
+            if workgroups_x > max_workgroups || workgroups_y > max_workgroups {
+                return Err(format!(
+                    "Matrix dispatch requires workgroups [{workgroups_x}, {workgroups_y}], exceeding the adapter limit of {max_workgroups} per dimension"
+                ).into());
+            }
 
             let a_buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("FORGE matmul matrix A"),
@@ -255,11 +295,7 @@ mod desktop {
                 });
                 pass.set_pipeline(&self.matmul_pipeline);
                 pass.set_bind_group(0, &bind_group, &[]);
-                pass.dispatch_workgroups(
-                    columns.div_ceil(WORKGROUP_X),
-                    rows.div_ceil(WORKGROUP_Y),
-                    1,
-                );
+                pass.dispatch_workgroups(workgroups_x, workgroups_y, 1);
             }
 
             encoder.copy_buffer_to_buffer(
