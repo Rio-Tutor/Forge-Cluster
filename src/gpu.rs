@@ -1,3 +1,5 @@
+pub mod matmul;
+
 use std::error::Error;
 
 #[cfg(target_os = "android")]
