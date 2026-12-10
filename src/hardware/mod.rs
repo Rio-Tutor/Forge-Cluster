@@ -2,6 +2,8 @@
 mod android;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "windows")]
+mod windows;
 
 use serde::{Deserialize, Serialize};
 
@@ -32,16 +34,15 @@ pub struct HardwareInfo {
 
 pub fn detect_hardware() -> HardwareInfo {
     #[cfg(target_os = "android")]
-    {
-        return android::detect();
-    }
+    { return android::detect(); }
 
     #[cfg(target_os = "linux")]
-    {
-        return linux::detect();
-    }
+    { return linux::detect(); }
 
-    #[cfg(not(any(target_os = "android", target_os = "linux")))]
+    #[cfg(target_os = "windows")]
+    { return windows::detect(); }
+
+    #[cfg(not(any(target_os = "android", target_os = "linux", target_os = "windows")))]
     {
         HardwareInfo {
             operating_system: std::env::consts::OS.to_string(),
@@ -53,7 +54,7 @@ pub fn detect_hardware() -> HardwareInfo {
             logical_cores: std::thread::available_parallelism()
                 .map(|count| count.get())
                 .unwrap_or(1),
-            cpu_usage_percent: detect_cpu_usage_percent(),
+            cpu_usage_percent: None,
             cpu_clusters: Vec::new(),
             total_ram_mb: None,
             available_ram_mb: None,
@@ -63,8 +64,8 @@ pub fn detect_hardware() -> HardwareInfo {
     }
 }
 
-/// Estimate aggregate CPU utilization from two /proc/stat samples.
-/// Returns None when the kernel does not expose the counters.
+/// Estimate aggregate CPU utilization from Linux /proc/stat counters.
+#[cfg(any(target_os = "android", target_os = "linux"))]
 pub fn detect_cpu_usage_percent() -> Option<f32> {
     fn sample() -> Option<(u64, u64)> {
         let contents = std::fs::read_to_string("/proc/stat").ok()?;
@@ -86,3 +87,6 @@ pub fn detect_cpu_usage_percent() -> Option<f32> {
     let busy = total_delta.saturating_sub(idle_delta);
     Some((busy as f64 / total_delta as f64 * 100.0) as f32)
 }
+
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
+pub fn detect_cpu_usage_percent() -> Option<f32> { None }
