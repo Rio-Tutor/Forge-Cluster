@@ -8,6 +8,7 @@ mod scheduler;
 mod worker;
 mod hardware;
 mod gpu;
+mod gpu_compute;
 mod tensor;
 mod api;
 
@@ -51,6 +52,10 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
 
         Some("gpu-matmul-test") => {
             gpu::matmul::run_smoke_test()?;
+        }
+
+        Some("gpu-engine-test") => {
+            gpu_compute::run_matmul_smoke_test()?;
         }
 
         Some("tensor-gpu-demo") => {
@@ -104,9 +109,11 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             println!("  forge gpu-info");
             println!("    Detect available platform GPU adapters (Vulkan / Direct3D 12).");
             println!("  forge gpu-test");
-            println!("    Run and verify a small Vulkan compute shader.");
+            println!("    Run and verify a small platform GPU compute shader.");
             println!("  forge gpu-matmul-test");
-            println!("    Run and verify f32 matrix multiplication on the Vulkan GPU.");
+            println!("    Run and verify f32 matrix multiplication on the platform GPU.");
+            println!("  forge gpu-engine-test");
+            println!("    Test the reusable GPU compute engine and its matrix pipeline.");
             println!("  forge tensor-gpu-demo");
             println!("    Multiply two tensors using the Vulkan GPU backend.");
             println!("  forge tensor-demo");
