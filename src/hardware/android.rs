@@ -19,6 +19,7 @@ pub(super) fn detect() -> HardwareInfo {
         cpu_clusters: detect_cpu_clusters(),
         total_ram_mb: detect_ram("MemTotal:"),
         available_ram_mb: detect_ram("MemAvailable:"),
+        gpu_model: read_property("ro.hardware.egl"),
         gpu_egl: read_property("ro.hardware.egl"),
         gpu_vulkan: read_property("ro.hardware.vulkan"),
     }
