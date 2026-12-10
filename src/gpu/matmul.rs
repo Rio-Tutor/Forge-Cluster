@@ -37,7 +37,7 @@ async fn matmul_f32_async(
     const TILE: u32 = 8;
 
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::VULKAN, ..Default::default()
+        backends: wgpu::Backends::all(), ..Default::default()
     });
     let adapter = instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::HighPerformance,
