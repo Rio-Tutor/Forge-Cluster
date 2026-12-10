@@ -64,14 +64,14 @@ mod desktop {
     }
 
     impl GpuComputeEngine {
-        /// Select a high-performance Vulkan adapter and create the reusable pipeline.
+        /// Select a high-performance platform adapter and create the reusable pipeline.
         pub fn new() -> Result<Self, Box<dyn Error + Send + Sync>> {
             pollster::block_on(Self::new_async())
         }
 
         async fn new_async() -> Result<Self, Box<dyn Error + Send + Sync>> {
             let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-                backends: wgpu::Backends::VULKAN,
+                backends: wgpu::Backends::all(),
                 ..Default::default()
             });
 
