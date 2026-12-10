@@ -101,6 +101,9 @@ pub async fn run_worker(
     if let Some(version) = hardware.android_version.as_deref() {
         println!("Android version  : {version}");
     }
+    if let Some(gpu) = hardware.gpu_model.as_deref() {
+        println!("GPU               : {gpu}");
+    }
     if let Some(gpu) = hardware.gpu_egl.as_deref() {
         println!("GPU (EGL)        : {gpu}");
     }
