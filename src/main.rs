@@ -102,7 +102,7 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             println!();
             println!("Usage:");
             println!("  forge gpu-info");
-            println!("    Detect available Vulkan GPU adapters.");
+            println!("    Detect available platform GPU adapters (Vulkan / Direct3D 12).");
             println!("  forge gpu-test");
             println!("    Run and verify a small Vulkan compute shader.");
             println!("  forge gpu-matmul-test");
