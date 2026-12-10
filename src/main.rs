@@ -49,6 +49,10 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             gpu::run_compute_smoke_test()?;
         }
 
+        Some("gpu-matmul-test") => {
+            gpu::matmul::run_smoke_test()?;
+        }
+
         Some("tensor-demo") => {
             let left = tensor::Tensor::new(
                 vec![2, 3],
@@ -86,6 +90,8 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             println!("    Detect available Vulkan GPU adapters.");
             println!("  forge gpu-test");
             println!("    Run and verify a small Vulkan compute shader.");
+            println!("  forge gpu-matmul-test");
+            println!("    Run and verify f32 matrix multiplication on the Vulkan GPU.");
             println!("  forge tensor-demo");
             println!("    Run a small CPU tensor and matrix multiplication demo.");
             println!("  forge master [registration-bind-ip:port]");
