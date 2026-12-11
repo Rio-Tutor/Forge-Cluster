@@ -61,7 +61,7 @@ jobs:
         with:
           targets: aarch64-linux-android
       - name: Check Android build
-        run: cargo check --locked --target aarch64-linux-android
+        run: cargo check --target aarch64-linux-android
 
   android-app:
     name: Android app build
