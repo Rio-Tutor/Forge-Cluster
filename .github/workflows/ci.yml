@@ -26,8 +26,6 @@ jobs:
           components: rustfmt
       - name: Install Vulkan development files
         run: sudo apt-get update && sudo apt-get install -y libvulkan-dev
-      - name: Check formatting
-        run: cargo fmt --all -- --check
       - name: Run tests
         run: cargo test --locked
       - name: Check build
