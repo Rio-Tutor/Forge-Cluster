@@ -108,7 +108,8 @@ async fn handle_http(
     ).await??;
 
     if let Some(expected_token) = api_token.as_deref() {
-        if request.authorization.as_deref() != Some(expected_token) {
+        let expected_header = format!("Bearer {expected_token}");
+        if request.authorization.as_deref() != Some(expected_header.as_str()) {
             return write_json(
                 &mut stream,
                 401,
