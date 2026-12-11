@@ -1,7 +1,7 @@
 //! Small HTTP/JSON control API for the FORGE master.
 //! This intentionally uses Tokio only, avoiding an additional web-framework dependency.
 
-use std::{collections::HashMap, error::Error, sync::Arc};
+use std::{collections::HashMap, error::Error, net::SocketAddr, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -55,15 +55,31 @@ struct HttpRequest {
     method: String,
     path: String,
     body: Vec<u8>,
+    authorization: Option<String>,
 }
 
 pub async fn run_api_server(
     bind_address: &str,
     registry: SharedRegistry,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let listener = TcpListener::bind(bind_address).await?;
+    let socket_address: SocketAddr = bind_address.parse()
+        .map_err(|_| "FORGE_API_BIND must be a valid IP:port socket address")?;
+    let api_token = std::env::var("FORGE_API_TOKEN")
+        .ok()
+        .filter(|token| !token.trim().is_empty());
+
+    // A non-loopback listener is reachable by other devices. Never expose
+    // task submission and cluster data over the LAN without a bearer token.
+    if !socket_address.ip().is_loopback() && api_token.is_none() {
+        return Err(
+            "Refusing to expose the FORGE API beyond localhost without FORGE_API_TOKEN".into()
+        );
+    }
+
+    let listener = TcpListener::bind(socket_address).await?;
     let tasks: SharedTasks = Arc::new(Mutex::new(HashMap::new()));
-    println!("FORGE HTTP API listening at: http://{bind_address}");
+    println!("FORGE HTTP API listening at: http://{socket_address}");
+    println!("API authentication: {}", if api_token.is_some() { "bearer token required" } else { "localhost only" });
     println!("API routes: GET /api/health, GET /api/workers, GET /api/metrics");
     println!("           POST /api/tasks, GET /api/tasks/<task_id>");
 
@@ -71,8 +87,9 @@ pub async fn run_api_server(
         let (stream, peer) = listener.accept().await?;
         let registry = Arc::clone(&registry);
         let tasks = Arc::clone(&tasks);
+        let api_token = api_token.clone();
         tokio::spawn(async move {
-            if let Err(error) = handle_http(stream, registry, tasks).await {
+            if let Err(error) = handle_http(stream, registry, tasks, api_token).await {
                 eprintln!("HTTP API request from {peer} failed: {error}");
             }
         });
@@ -83,11 +100,23 @@ async fn handle_http(
     mut stream: TcpStream,
     registry: SharedRegistry,
     tasks: SharedTasks,
+    api_token: Option<String>,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     let request = tokio::time::timeout(
         std::time::Duration::from_secs(10),
         read_http_request(&mut stream),
     ).await??;
+
+    if let Some(expected_token) = api_token.as_deref() {
+        if request.authorization.as_deref() != Some(expected_token) {
+            return write_json(
+                &mut stream,
+                401,
+                &serde_json::json!({"error": "missing or invalid bearer token"}),
+            ).await;
+        }
+    }
+
     let (status, payload) = match (request.method.as_str(), request.path.as_str()) {
         ("OPTIONS", _) => (204, Vec::new()),
         ("GET", "/api/health") => {
@@ -216,14 +245,21 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, Box<dy
     let mut request_line = lines.next().ok_or("Missing HTTP request line")?.split_whitespace();
     let method = request_line.next().ok_or("Missing HTTP method")?.to_string();
     let path = request_line.next().ok_or("Missing HTTP path")?.to_string();
-    let content_length = lines.filter_map(|line| line.split_once(':'))
-        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-        .map(|(_, value)| value.trim().parse::<usize>())
-        .transpose()?.unwrap_or(0);
+    let mut content_length = 0_usize;
+    let mut authorization = None;
+    for line in lines {
+        if let Some((name, value)) = line.split_once(':') {
+            if name.eq_ignore_ascii_case("content-length") {
+                content_length = value.trim().parse::<usize>()?;
+            } else if name.eq_ignore_ascii_case("authorization") {
+                authorization = Some(value.trim().to_string());
+            }
+        }
+    }
     if content_length > MAX_BODY_BYTES { return Err("HTTP request body exceeds 64 KiB limit".into()); }
     let mut body = vec![0_u8; content_length];
     if content_length > 0 { stream.read_exact(&mut body).await?; }
-    Ok(HttpRequest { method, path, body })
+    Ok(HttpRequest { method, path, body, authorization })
 }
 
 async fn write_json(
@@ -242,8 +278,9 @@ async fn write_raw_json(
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     let reason = match status {
         200 => "OK", 202 => "Accepted", 400 => "Bad Request",
-        204 => "No Content", 404 => "Not Found", 409 => "Conflict",
-        429 => "Too Many Requests", _ => "Internal Server Error",
+        204 => "No Content", 401 => "Unauthorized", 404 => "Not Found",
+        409 => "Conflict", 429 => "Too Many Requests",
+        _ => "Internal Server Error",
     };
     let header = format!(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nVary: Origin\r\n\r\n",
