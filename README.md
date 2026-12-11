@@ -21,7 +21,9 @@ The current prototype includes IPv4 LAN master discovery, hardware profiling, wo
 - CPU backend unit tests for arithmetic, invalid ranges, and overflow.
 - Concurrent task dispatch and result aggregation.
 - Tested proof of concept with a Linux x86_64 PC and an Android ARM64 phone.
-- Vulkan adapter diagnostics for checking GPU runtime availability on each node.
+- Platform GPU adapter diagnostics and experimental GPU matrix multiplication on desktop backends.
+- A bearer-token-protected HTTP control API for trusted private-LAN dashboards and the Android companion app.
+- Initial native Android companion app built with Kotlin and Jetpack Compose.
 
 ## Architecture
 
@@ -130,7 +132,7 @@ Automatic master discovery is implemented using IPv4 UDP broadcast on the local 
 - Failed tasks are retried up to three attempts with a 20-second timeout. Task responses are checked against the submitted task ID. The demonstrated sum-of-squares operation is deterministic and safe to retry; future side-effecting operations will need task deduplication before retries can be generalized.
 - Vulkan GPU adapter diagnostics are available through `forge gpu-info`. This confirms whether the runtime exposes a Vulkan adapter, but GPU task execution and GPU-aware scheduling are not implemented yet.
 - The current task set is small and experimental; `sum-squares` is the demonstrated distributed workload.
-- No authentication or encryption is implemented. Use only on a trusted, isolated network.
+- Worker TCP registration and task ports do not yet have authentication or encryption. The HTTP control API supports bearer-token authentication, but currently uses plain HTTP. Keep all FORGE services on a trusted private network and do not expose them to the public internet.
 - Linux and Android hardware detection are implemented. Other operating systems use a generic fallback profile and have not been validated as release targets.
 
 ## Roadmap
@@ -141,6 +143,17 @@ Automatic master discovery is implemented using IPv4 UDP broadcast on the local 
 4. Persistent cluster state and richer diagnostics.
 5. Implement and validate a Vulkan compute backend on Linux and Android.
 6. Add GPU benchmarking and CPU/GPU-aware scheduling with safe CPU fallback.
+
+
+## Android companion app
+
+The native Android project lives in `android/` and uses Kotlin + Jetpack Compose.
+
+The first app milestone connects to the master's HTTP API and displays cluster health, registered workers, CPU/GPU information, RAM, and benchmark scores. Open the `android/` directory in Android Studio with JDK 17.
+
+For private-LAN access, configure `FORGE_API_TOKEN` and `FORGE_API_BIND=0.0.0.0:7880` on the master. See [docs/API.md](docs/API.md) for the authentication setup and network limitations.
+
+The Android app is currently a cluster controller. Native Android worker mode, foreground-service lifecycle handling, and local compute integration are planned follow-ups; they are not implemented by this first UI milestone.
 
 ## Contributing
 
