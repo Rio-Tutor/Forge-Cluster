@@ -117,7 +117,7 @@ mod desktop {
                 device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                     label: Some("FORGE f32 matmul pipeline layout"),
                     bind_group_layouts: &[&bind_group_layout],
-                    push_constant_ranges: &[],
+                    immediate_size: 0,
                 });
 
             let matmul_pipeline =

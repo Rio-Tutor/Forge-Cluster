@@ -104,7 +104,7 @@ async fn matmul_f32_async(
     });
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("FORGE matmul pipeline layout"),
-        bind_group_layouts: &[&layout], push_constant_ranges: &[],
+        bind_group_layouts: &[&layout], immediate_size: 0,
     });
     let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some("FORGE f32 matmul pipeline"), layout: Some(&pipeline_layout),

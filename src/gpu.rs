@@ -193,7 +193,7 @@ async fn run_compute_smoke_test_async() -> Result<(), Box<dyn Error + Send + Syn
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("FORGE vector-add pipeline layout"),
         bind_group_layouts: &[&bind_group_layout],
-        push_constant_ranges: &[],
+        immediate_size: 0,
     });
 
     let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {

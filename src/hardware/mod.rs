@@ -16,21 +16,36 @@ pub struct CpuCluster {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HardwareInfo {
+    // Defaults keep older workers/registrations deserializable when new
+    // fields are added; the scheduler already treats 0 cores / unknown
+    // strings defensively.
+    #[serde(default)]
     pub operating_system: String,
+    #[serde(default)]
     pub device_model: Option<String>,
+    #[serde(default)]
     pub cpu_model: Option<String>,
+    #[serde(default)]
     pub soc_model: Option<String>,
+    #[serde(default)]
     pub android_version: Option<String>,
+    #[serde(default)]
     pub architecture: String,
+    #[serde(default)]
     pub logical_cores: usize,
     #[serde(default)]
     pub cpu_usage_percent: Option<f32>,
+    #[serde(default)]
     pub cpu_clusters: Vec<CpuCluster>,
+    #[serde(default)]
     pub total_ram_mb: Option<u64>,
+    #[serde(default)]
     pub available_ram_mb: Option<u64>,
     #[serde(default)]
     pub gpu_model: Option<String>,
+    #[serde(default)]
     pub gpu_egl: Option<String>,
+    #[serde(default)]
     pub gpu_vulkan: Option<String>,
 }
 

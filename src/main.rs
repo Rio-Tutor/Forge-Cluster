@@ -1,19 +1,7 @@
-mod compute;
-mod discovery;
-mod device;
-mod network;
-mod protocol;
-mod registry;
-mod scheduler;
-mod worker;
-mod hardware;
-mod gpu;
-mod gpu_compute;
-mod tensor;
-mod api;
-
 use std::env;
 use std::error::Error;
+
+use forge::{gpu, gpu_compute, network, tensor, worker};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
@@ -98,8 +86,13 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                 .get(2)
                 .map(String::as_str)
                 .unwrap_or("0.0.0.0:7879");
+            let config = network::MasterConfig::new(registration_bind);
+            let config = match arguments.get(3).map(String::as_str) {
+                Some(task_bind) => config.with_task_bind(task_bind),
+                None => config,
+            };
 
-            network::run_master(registration_bind).await?;
+            network::run_master_with_config(config).await?;
         }
 
         _ => {
@@ -118,7 +111,7 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             println!("    Multiply two tensors using the Vulkan GPU backend.");
             println!("  forge tensor-demo");
             println!("    Run a small CPU tensor and matrix multiplication demo.");
-            println!("  forge master [registration-bind-ip:port]");
+            println!("  forge master [registration-bind-ip:port] [master-task-bind-ip:port]");
             println!("    Master commands: list | sum-squares <limit> <chunk-size> | quit");
             println!("  forge worker [bind-ip:port] [master-ip:port advertised-worker-ip:port]");
             println!("    Omit master and advertised addresses to use automatic LAN discovery.");
