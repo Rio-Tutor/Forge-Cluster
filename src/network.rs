@@ -326,6 +326,7 @@ pub async fn run_master_with_config(
     println!();
     println!("Commands:");
     println!("  list");
+    println!("  list-json");
     println!("  sum-squares <limit> <chunk-size>");
     println!("  help");
     println!("  quit");
@@ -386,6 +387,19 @@ pub async fn run_master_with_config(
                                 }
                             }
 
+                            // Machine-readable snapshot consumed by the desktop UI.
+                            // Keep the JSON on one line so QProcess can parse it safely.
+                            Some("list-json") => {
+                                let workers = {
+                                    let registry = registry.lock().await;
+                                    registry.get_all()
+                                };
+                                match serde_json::to_string(&workers) {
+                                    Ok(json) => println!("FORGE_STATUS_JSON:{json}"),
+                                    Err(error) => eprintln!("Could not serialize worker status: {error}"),
+                                }
+                            }
+
                             Some("sum-squares") => {
                                 let limit = parts.next().and_then(|value| value.parse::<i64>().ok());
                                 let chunk_size = parts.next().and_then(|value| value.parse::<i64>().ok());
@@ -414,6 +428,7 @@ pub async fn run_master_with_config(
                             Some("help") => {
                                 println!("Available commands:");
                                 println!("  list");
+                                println!("  list-json");
                                 println!("  sum-squares <limit> <chunk-size>");
                                 println!("  help");
                                 println!("  quit");
