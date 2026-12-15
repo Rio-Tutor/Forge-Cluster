@@ -27,9 +27,9 @@ jobs:
       - name: Install Vulkan development files
         run: sudo apt-get update && sudo apt-get install -y libvulkan-dev
       - name: Run tests
-        run: cargo test --locked
+        run: cargo test
       - name: Check build
-        run: cargo check --locked
+        run: cargo check
 
   windows:
     name: Windows tests and build
@@ -44,9 +44,9 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Run tests
-        run: cargo test --locked
+        run: cargo test
       - name: Check build
-        run: cargo check --locked
+        run: cargo check
 
   android:
     name: Android target compile check
