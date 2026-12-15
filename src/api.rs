@@ -27,6 +27,8 @@ type SharedTasks = Arc<Mutex<HashMap<u64, ApiTask>>>;
 #[serde(tag = "status", rename_all = "snake_case")]
 enum TaskState {
     Pending,
+    /// The task has been dispatched to a worker and is awaiting its response.
+    Running { worker: String },
     Completed { result: TaskResponse },
     Failed { error: String },
 }
@@ -179,6 +181,14 @@ async fn handle_http(
                     let mut completed = None;
                     for worker in worker_list {
                         let address = worker.task_address;
+
+                        // Expose the currently attempted worker to API clients.
+                        // Update this on each retry so clients never see a stale assignment.
+                        task_store.lock().await.insert(task_id, ApiTask {
+                            task_id,
+                            state: TaskState::Running { worker: address.clone() },
+                        });
+
                         let attempt = tokio::time::timeout(
                             std::time::Duration::from_secs(20),
                             network::send_task(&address, task.clone()),
@@ -228,6 +238,28 @@ async fn handle_http(
     };
 
     write_raw_json(&mut stream, status, &payload).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn running_task_state_exposes_the_current_worker() {
+        let state = TaskState::Running {
+            worker: "192.0.2.10:7878".into(),
+        };
+        let value = serde_json::to_value(state).unwrap();
+
+        assert_eq!(value["status"], "running");
+        assert_eq!(value["worker"], "192.0.2.10:7878");
+    }
+
+    #[test]
+    fn pending_task_state_keeps_a_simple_status_shape() {
+        let value = serde_json::to_value(TaskState::Pending).unwrap();
+        assert_eq!(value["status"], "pending");
+    }
 }
 
 async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, Box<dyn Error + Send + Sync>> {
