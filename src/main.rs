@@ -22,8 +22,8 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                     let client = ai::AiClient::new(endpoint, env::var("FORGE_AI_API_KEY").ok())?;
                     println!("Connecting to AI runtime at {endpoint}...");
                     let result = client.generate(model, &prompt, ai::default_max_tokens(), 0.7).await?;
-                    println!("\\n{}", result.text);
-                    if let Some(tokens) = result.total_tokens { println!("\\nTokens used: {tokens}"); }
+                    println!("\n{}", result.text);
+                    if let Some(tokens) = result.total_tokens { println!("\nTokens used: {tokens}"); }
                 }
                 _ => {
                     println!("AI commands:");
