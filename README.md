@@ -212,3 +212,21 @@ compute port while the master is running. The master already hosts that
 machine's compute worker. Both binds are configurable if needed:
 `forge master [registration-bind-ip:port] [master-task-bind-ip:port]`
 (e.g. `forge master 0.0.0.0:7879 127.0.0.1:17878` for testing).
+
+## Local AI inference (first milestone)
+
+FORGE can send a prompt to a locally running server that implements the OpenAI-compatible chat-completions API, such as `llama.cpp`'s `llama-server`. The model runtime handles tokenization and generation; FORGE handles the client request. This first milestone is single-runtime inference, not distributed model execution.
+
+Start a model server bound to loopback on port 8080, then run:
+
+```bash
+cargo run -- ai run <model-id> "Explain how FORGE works"
+```
+
+For a server on another trusted host, supply its base URL:
+
+```bash
+cargo run -- ai run http://127.0.0.1:8080 <model-id> "Hello from FORGE"
+```
+
+If the server requires a bearer token, set `FORGE_AI_API_KEY` in the environment. Keep the inference server on loopback or a trusted private network; do not expose an unauthenticated model endpoint to the public internet. The initial client uses non-streaming responses and a 512-token output limit. Model discovery, worker registration of AI capabilities, streaming, and cluster routing are follow-up milestones.
