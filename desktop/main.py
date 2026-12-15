@@ -149,8 +149,11 @@ class BackendBridge(QWidget):
         self.process.setProcessChannelMode(QProcess.SeparateChannels)
         self.process.readyReadStandardOutput.connect(self._read_stdout)
         self.process.readyReadStandardError.connect(self._read_stderr)
-        self.process.started.connect(lambda: self.state_changed.emit("Master running"))
+        self.process.started.connect(self._on_started)
         self.process.finished.connect(self._finished)
+        self.refresh_timer = QTimer(self)
+        self.refresh_timer.setInterval(3000)
+        self.refresh_timer.timeout.connect(self.refresh)
         self.devices = []
         self.buffer = ""
         self.connected = False
@@ -178,7 +181,13 @@ class BackendBridge(QWidget):
         self.connected = True
         QTimer.singleShot(1200, self.refresh)
 
+    def _on_started(self):
+        self.state_changed.emit("Master running")
+        self.refresh_timer.start()
+        QTimer.singleShot(800, self.refresh)
+
     def stop_master(self):
+        self.refresh_timer.stop()
         if self.process.state() != QProcess.NotRunning:
             self.process.write(b"quit\n")
             if not self.process.waitForFinished(1500):
@@ -225,6 +234,7 @@ class BackendBridge(QWidget):
                 self.log_line.emit("[stderr] " + line)
 
     def _finished(self, code, status):
+        self.refresh_timer.stop()
         self.connected = False
         self.state_changed.emit(f"Master stopped (exit {code})")
 
