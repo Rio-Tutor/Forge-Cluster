@@ -11,19 +11,38 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         Some("ai") => {
             match arguments.get(2).map(String::as_str) {
                 Some("run") => {
-                    let (endpoint, model_index, prompt_index) = match arguments.get(3).map(String::as_str) {
-                        Some(value) if value.starts_with("http://") || value.starts_with("https://") => (value, 4, 5),
-                        _ => ("http://127.0.0.1:8080", 3, 4),
-                    };
-                    let model = arguments.get(model_index).map(String::as_str)
+                    let (endpoint, model_index, prompt_index) =
+                        match arguments.get(3).map(String::as_str) {
+                            Some(value)
+                                if value.starts_with("http://")
+                                    || value.starts_with("https://") =>
+                            {
+                                (value, 4, 5)
+                            }
+                            _ => ("http://127.0.0.1:8080", 3, 4),
+                        };
+                    let model = arguments
+                        .get(model_index)
+                        .map(String::as_str)
                         .ok_or("Usage: forge ai run [endpoint] <model-id> <prompt>")?;
-                    let prompt = arguments.get(prompt_index..).ok_or("A prompt is required")?.join(" ");
-                    if prompt.trim().is_empty() { return Err("A prompt is required".into()); }
-                    let client = ai::AiClient::new(endpoint, env::var("FORGE_AI_API_KEY").ok())?;
+                    let prompt = arguments
+                        .get(prompt_index..)
+                        .ok_or("A prompt is required")?
+                        .join(" ");
+                    if prompt.trim().is_empty() {
+                        return Err("A prompt is required".into());
+                    }
+
+                    let client =
+                        ai::AiClient::new(endpoint, env::var("FORGE_AI_API_KEY").ok())?;
                     println!("Connecting to AI runtime at {endpoint}...");
-                    let result = client.generate(model, &prompt, ai::default_max_tokens(), 0.7).await?;
+                    let result = client
+                        .generate(model, &prompt, ai::default_max_tokens(), 0.7)
+                        .await?;
                     println!("\n{}", result.text);
-                    if let Some(tokens) = result.total_tokens { println!("\nTokens used: {tokens}"); }
+                    if let Some(tokens) = result.total_tokens {
+                        println!("\nTokens used: {tokens}");
+                    }
                 }
                 _ => {
                     println!("AI commands:");
@@ -122,7 +141,8 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         _ => {
             println!("FORGE v0.1.0 - distributed computing prototype");
             println!();
-            println!("Usage:");\n            println!("  forge ai run [endpoint] <model-id> <prompt>");
+            println!("Usage:");
+            println!("  forge ai run [endpoint] <model-id> <prompt>");
             println!("  forge gpu-info");
             println!("    Detect available platform GPU adapters (Vulkan / Direct3D 12).");
             println!("  forge gpu-test");
